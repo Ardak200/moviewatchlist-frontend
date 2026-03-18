@@ -1,0 +1,25 @@
+.container {
+  display: flex;
+  justify-content: center;
+
+  padding: 40px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 400px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.error {
+  color: #e74c3c;
+  font-size: 0.8em;
+  text-align: right;
+}
