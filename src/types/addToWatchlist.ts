@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const addToWatchlistSchema = z.object({
+  movieId: z.string(),
   status: z
     .enum(["PLANNED", "WATCHING", "COMPLETED", "DROPPED"], {
       message: "Status must be one of: PLANNED, WATCHING, COMPLETED, DROPPED",

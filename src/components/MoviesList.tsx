@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Movie } from "moviewatchlist-shared";
+import api from "../api";
 
 interface MoviesListProps {
   onMovieClick: (movie: Movie) => void;
@@ -16,8 +17,7 @@ export const MoviesList = ({
   useEffect(() => {
     const fetchMovies = async () => {
       try {
-        const response = await fetch("http://localhost:5001/movies");
-        const data = await response.json();
+        const { data } = await api.get("/movies");
         setMovies(data);
       } catch (error) {
         console.error("Error loading movies:", error);

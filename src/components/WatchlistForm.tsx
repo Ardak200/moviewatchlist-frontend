@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { AxiosError } from "axios";
+import api from "../api";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -11,6 +13,12 @@ interface WatchlistFormProps {
 }
 
 const WatchlistForm = ({ movieId }: WatchlistFormProps) => {
+  const [message, setMessage] = useState<{
+    text: string;
+    type: "success" | "error";
+  } | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
   const {
     register,
     handleSubmit,
@@ -25,10 +33,24 @@ const WatchlistForm = ({ movieId }: WatchlistFormProps) => {
 
   useEffect(() => {
     setValue("movieId", movieId);
+    setMessage(null); // Сбрасываем сообщение при смене фильма
   }, [movieId, setValue]);
 
-  const onSubmit: SubmitHandler<addToWatchlistType> = (data) => {
-    console.log("Submitting watchlist item:", data);
+  const onSubmit: SubmitHandler<addToWatchlistType> = async (data) => {
+    setIsLoading(true);
+    setMessage(null);
+
+    try {
+      await api.post("/watchlist", data);
+      setMessage({ text: "Фильм успешно добавлен в список!", type: "success" });
+    } catch (error) {
+      const text = error instanceof AxiosError
+        ? error.response?.data?.error ?? error.message
+        : "Ошибка при добавлении";
+      setMessage({ text, type: "error" });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -47,6 +69,7 @@ const WatchlistForm = ({ movieId }: WatchlistFormProps) => {
           <span className="error">{errors.rating.message}</span>
         )}
       </div>
+
       <div className="form-field">
         <label htmlFor="status">Статус</label>
         <select {...register("status")}>
@@ -62,11 +85,28 @@ const WatchlistForm = ({ movieId }: WatchlistFormProps) => {
 
       <div className="form-field">
         <label htmlFor="notes">Заметки</label>
-        <input {...register("notes")} />
+        <textarea {...register("notes")} rows={3} style={{ width: "100%" }} />
         {errors.notes && <span className="error">{errors.notes.message}</span>}
       </div>
 
-      <button type="submit">Отправить</button>
+      <button type="submit" disabled={isLoading}>
+        {isLoading ? "Добавление..." : "Добавить в список"}
+      </button>
+
+      {message && (
+        <div
+          className={`message ${message.type}`}
+          style={{
+            marginTop: "10px",
+            padding: "10px",
+            borderRadius: "4px",
+            backgroundColor: message.type === "success" ? "#d4edda" : "#f8d7da",
+            color: message.type === "success" ? "#155724" : "#721c24",
+          }}
+        >
+          {message.text}
+        </div>
+      )}
     </form>
   );
 };
