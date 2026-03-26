@@ -1,80 +1,119 @@
-import { useState, useEffect } from "react";
-import "./App.css";
-import { MoviesList } from "./components/MoviesList";
-import WatchlistForm from "./components/WatchlistForm";
-import AuthForm from "./components/AuthForm";
+import { useState } from "react";
+import { useAtom } from "jotai";
+import { useQuery } from "@tanstack/react-query";
+import type { Movie, PublicUser } from "moviewatchlist-shared";
+import { userAtom } from "./store/atoms";
 import api from "./api";
-import type { Movie } from "moviewatchlist-shared";
+import AuthForm from "./components/AuthForm/AuthForm";
+import Header from "./components/Header/Header";
+import MoviesList from "./components/MoviesList/MoviesList";
+import MovieForm from "./components/MovieForm/MovieForm";
+import WatchlistForm from "./components/WatchlistForm/WatchlistForm";
+import Watchlist from "./components/Watchlist/Watchlist";
+import styles from "./App.module.scss";
 
-interface User {
-  id: string;
-  name: string;
-  email: string;
-}
+type Tab = "movies" | "watchlist";
+type SidePanel =
+  | { type: "create" }
+  | { type: "edit"; movie: Movie }
+  | { type: "addToWatchlist"; movie: Movie }
+  | null;
 
 const App = () => {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
+  const [user, setUser] = useAtom(userAtom);
+  const [activeTab, setActiveTab] = useState<Tab>("movies");
+  const [sidePanel, setSidePanel] = useState<SidePanel>(null);
+  const [selectedMovieId, setSelectedMovieId] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.get("/auth/me")
-      .then((res) => setUser(res.data.data.user))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+  const { isLoading } = useQuery({
+    queryKey: ["me"],
+    queryFn: async () => {
+      const { data } = await api.get<{ data: { user: PublicUser } }>("/auth/me");
+      setUser(data.data.user);
+      return data.data.user;
+    },
+    retry: false,
+  });
 
-  const handleMovieClick = (movie: Movie) => {
-    setSelectedMovie((prev) => (prev?.id === movie.id ? null : movie));
+  const handleLogout = () => {
+    setUser(null);
+    setSidePanel(null);
+    setSelectedMovieId(null);
   };
 
-  const handleLogout = async () => {
-    try {
-      await api.post("/auth/logout");
-      setUser(null);
-      setSelectedMovie(null);
-    } catch (err) {
-      console.error("Logout failed:", err);
+  const handleMovieClick = (movie: Movie) => {
+    if (selectedMovieId === movie.id) {
+      setSelectedMovieId(null);
+      setSidePanel(null);
+    } else {
+      setSelectedMovieId(movie.id);
+      setSidePanel({ type: "addToWatchlist", movie });
     }
   };
 
-  if (loading) {
-    return null;
-  }
+  if (isLoading) return null;
 
   if (!user) {
     return (
-      <div className="container" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '80vh' }}>
+      <div className={styles.authPage}>
         <AuthForm onSuccess={setUser} />
       </div>
     );
   }
 
   return (
-    <div className="container">
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '40px' }}>
-        <h1>🍿 Movie Watchlist</h1>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-          <span>Привет, <strong>{user.name}</strong></span>
-          <button onClick={handleLogout} style={{ padding: '6px 12px', background: '#95a5a6' }}>Выйти</button>
-        </div>
-      </header>
+    <div className={styles.app}>
+      <Header user={user} onLogout={handleLogout} />
 
-      <div className="layout">
-        <div className="form-container">
-          {selectedMovie ? (
-            <>
-              <h2>Добавить в список: {selectedMovie.title}</h2>
-              <WatchlistForm movieId={selectedMovie.id} />
-            </>
-          ) : (
-            <p>Выберите фильм из списка ниже</p>
-          )}
-        </div>
-        <MoviesList
-          onMovieClick={handleMovieClick}
-          selectedMovieId={selectedMovie?.id}
-        />
+      <div className={styles.tabs}>
+        <button
+          className={`${styles.tab} ${activeTab === "movies" ? styles.tabActive : ""}`}
+          onClick={() => setActiveTab("movies")}
+        >
+          Фильмы
+        </button>
+        <button
+          className={`${styles.tab} ${activeTab === "watchlist" ? styles.tabActive : ""}`}
+          onClick={() => setActiveTab("watchlist")}
+        >
+          Мой список
+        </button>
+        <button
+          className={`${styles.tab} ${sidePanel?.type === "create" ? styles.tabActive : ""}`}
+          onClick={() => setSidePanel({ type: "create" })}
+        >
+          + Добавить фильм
+        </button>
+      </div>
+
+      <div className={styles.content}>
+        {activeTab === "movies" ? (
+          <MoviesList
+            user={user}
+            selectedMovieId={selectedMovieId}
+            onMovieClick={handleMovieClick}
+            onEditMovie={(movie) => setSidePanel({ type: "edit", movie })}
+          />
+        ) : (
+          <Watchlist />
+        )}
+
+        {sidePanel?.type === "create" && (
+          <MovieForm onCancel={() => setSidePanel(null)} />
+        )}
+        {sidePanel?.type === "edit" && (
+          <MovieForm
+            key={sidePanel.movie.id}
+            movie={sidePanel.movie}
+            onCancel={() => setSidePanel(null)}
+          />
+        )}
+        {sidePanel?.type === "addToWatchlist" && (
+          <WatchlistForm
+            movieId={sidePanel.movie.id}
+            movieTitle={sidePanel.movie.title}
+          />
+        )}
       </div>
     </div>
   );
