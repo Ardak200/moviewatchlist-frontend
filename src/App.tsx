@@ -28,7 +28,9 @@ const App = () => {
   const { isLoading } = useQuery({
     queryKey: ["me"],
     queryFn: async () => {
-      const { data } = await api.get<{ data: { user: PublicUser } }>("/auth/me");
+      const { data } = await api.get<{ data: { user: PublicUser } }>(
+        "/auth/me",
+      );
       setUser(data.data.user);
       return data.data.user;
     },

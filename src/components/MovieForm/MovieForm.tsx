@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { AxiosError } from "axios";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +13,6 @@ interface MovieFormData {
   overview?: string;
   genres?: string;
   runtime?: number;
-  posterUrl?: string;
 }
 
 interface MovieFormProps {
@@ -23,6 +23,10 @@ interface MovieFormProps {
 const MovieForm = ({ movie, onCancel }: MovieFormProps) => {
   const isEditing = !!movie;
   const queryClient = useQueryClient();
+  const [posterFile, setPosterFile] = useState<File | null>(null);
+  const [posterPreview, setPosterPreview] = useState<string | null>(
+    movie?.posterUrl ?? null
+  );
 
   const {
     register,
@@ -37,32 +41,54 @@ const MovieForm = ({ movie, onCancel }: MovieFormProps) => {
           overview: movie.overview ?? "",
           genres: movie.genres?.join(", ") ?? "",
           runtime: movie.runtime ?? undefined,
-          posterUrl: movie.posterUrl ?? "",
         }
       : { releaseYear: new Date().getFullYear() },
   });
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    setPosterFile(file);
+
+    if (file) {
+      const url = URL.createObjectURL(file);
+      setPosterPreview(url);
+    } else {
+      setPosterPreview(movie?.posterUrl ?? null);
+    }
+  };
+
   const mutation = useMutation({
     mutationFn: async (data: MovieFormData) => {
-      const payload = {
-        ...data,
-        genres: data.genres
-          ? data.genres
-              .split(",")
-              .map((g) => g.trim())
-              .filter(Boolean)
-          : [],
-      };
+      const formData = new FormData();
+
+      formData.append("title", data.title);
+      formData.append("releaseYear", String(data.releaseYear));
+      if (data.overview) formData.append("overview", data.overview);
+      if (data.runtime) formData.append("runtime", String(data.runtime));
+      if (data.genres) {
+        data.genres
+          .split(",")
+          .map((g) => g.trim())
+          .filter(Boolean)
+          .forEach((g) => formData.append("genres", g));
+      }
+      if (posterFile) {
+        formData.append("poster", posterFile);
+      }
 
       if (isEditing) {
-        return api.patch(`/movies/${movie.id}`, payload);
+        return api.patch(`/movies/${movie.id}`, formData);
       }
-      return api.post("/movies", payload);
+      return api.post("/movies", formData);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["movies"] });
       toast.success(isEditing ? "Фильм обновлен!" : "Фильм создан!");
-      if (!isEditing) reset();
+      if (!isEditing) {
+        reset();
+        setPosterFile(null);
+        setPosterPreview(null);
+      }
     },
     onError: (err) => {
       const text =
@@ -129,10 +155,19 @@ const MovieForm = ({ movie, onCancel }: MovieFormProps) => {
         </div>
 
         <div className={styles.field}>
-          <label className={styles.label}>Постер (URL)</label>
-          <input className={styles.input} {...register("posterUrl")} />
-          {errors.posterUrl && (
-            <span className={styles.error}>{errors.posterUrl.message}</span>
+          <label className={styles.label}>Постер</label>
+          <input
+            className={styles.fileInput}
+            type="file"
+            accept="image/*"
+            onChange={handleFileChange}
+          />
+          {posterPreview && (
+            <img
+              className={styles.posterPreview}
+              src={posterPreview}
+              alt="Превью постера"
+            />
           )}
         </div>
 
